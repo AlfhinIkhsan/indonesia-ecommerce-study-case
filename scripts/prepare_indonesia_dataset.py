@@ -1,10 +1,29 @@
+"""Download the Kaggle Indonesia E-Commerce Sales dataset and prepare the workbook.
+
+Usage::
+
+    python scripts/prepare_indonesia_dataset.py
+
+The script downloads the dataset ZIP from Kaggle, extracts the CSV, maps the
+columns to Indonesian labels, and writes an Excel workbook to
+``data/Indonesia_ECommerce_Study_Case.xlsx``.
+
+Requirements:
+    - Internet connection (Kaggle public API, no authentication required for
+      CC0 datasets).
+    - ``pandas`` and ``openpyxl`` installed.
+"""
+
+from __future__ import annotations
+
+import sys
 from io import BytesIO
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 import pandas as pd
-
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "data" / "Indonesia_ECommerce_Study_Case.xlsx"
@@ -15,9 +34,48 @@ SOURCE_URL = (
 SOURCE_FILE = "indonesia_ecommerce_sales_challenging.csv"
 
 
+def _download_zip(url: str, timeout: int = 90) -> ZipFile:
+    """Download *url* and return it as a :class:`ZipFile`."""
+    try:
+        with urlopen(url, timeout=timeout) as response:  # noqa: S310
+            data = BytesIO(response.read())
+    except HTTPError as exc:
+        print(
+            f"[ERROR] Kaggle mengembalikan HTTP {exc.code}. "
+            "Pastikan dataset tersedia dan koneksi internet aktif.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
+    except URLError as exc:
+        print(
+            f"[ERROR] Tidak dapat terhubung ke Kaggle: {exc.reason}. "
+            "Periksa koneksi internet.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
+
+    try:
+        return ZipFile(data)
+    except BadZipFile as exc:
+        print(
+            "[ERROR] File yang diunduh bukan arsip ZIP yang valid.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
+
+
 def main() -> None:
-    with urlopen(SOURCE_URL, timeout=60) as response:
-        archive = ZipFile(BytesIO(response.read()))
+    print(f"Mengunduh dataset dari {SOURCE_URL} …")
+    archive = _download_zip(SOURCE_URL)
+
+    if SOURCE_FILE not in archive.namelist():
+        print(
+            f"[ERROR] File '{SOURCE_FILE}' tidak ditemukan dalam arsip. "
+            f"Isi arsip: {', '.join(archive.namelist())}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
     with archive.open(SOURCE_FILE) as source_file:
         source = pd.read_csv(source_file, sep=";", encoding="utf-8")
 
@@ -43,7 +101,9 @@ def main() -> None:
             "Waktu Dibuat": source["Waktu Pesanan Dibuat"],
         }
     )
-    dates = pd.to_datetime(orders["Tanggal Pesanan"], format="mixed", dayfirst=True, errors="coerce")
+    dates = pd.to_datetime(
+        orders["Tanggal Pesanan"], format="mixed", dayfirst=True, errors="coerce"
+    )
     notes = pd.DataFrame(
         [
             ("Dataset", "Indonesia E-Commerce Sales"),
@@ -66,6 +126,7 @@ def main() -> None:
         columns=["Informasi", "Keterangan"],
     )
 
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with pd.ExcelWriter(OUTPUT, engine="openpyxl") as writer:
         orders.to_excel(writer, sheet_name="Pesanan", index=False)
         notes.to_excel(writer, sheet_name="Sumber", index=False)
@@ -78,7 +139,7 @@ def main() -> None:
         writer.sheets["Sumber"].column_dimensions["A"].width = 32
         writer.sheets["Sumber"].column_dimensions["B"].width = 96
 
-    print(f"Prepared {len(orders):,} source orders at {OUTPUT}")
+    print(f"✓ Berhasil menyiapkan {len(orders):,} baris pesanan → {OUTPUT}")
 
 
 if __name__ == "__main__":

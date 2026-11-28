@@ -1,6 +1,11 @@
+"""Plotly chart builders for the e-commerce dashboard."""
+
+from __future__ import annotations
+
 import pandas as pd
 import plotly.graph_objects as go
 
+from src.analysis import category_counts
 
 PLOT_TEMPLATE = "plotly_dark"
 COLORWAY = ["#43D6CA", "#F28B65", "#A78BFA", "#4FA3D1", "#E4C46A"]
@@ -8,6 +13,7 @@ PANEL_COLOR = "#171A21"
 
 
 def empty_figure(title: str) -> go.Figure:
+    """Return a placeholder figure with a 'no data' message."""
     figure = go.Figure()
     figure.update_layout(
         template=PLOT_TEMPLATE,
@@ -30,6 +36,7 @@ def empty_figure(title: str) -> go.Figure:
 
 
 def monthly_trend(frame: pd.DataFrame) -> go.Figure:
+    """Area + line chart showing monthly payment totals and order counts."""
     if frame.empty:
         return empty_figure("Tren Pembayaran Bulanan")
     trend = (
@@ -89,13 +96,9 @@ def ranked_bar(
     value_column: str,
     top_n: int | None = None,
 ) -> go.Figure:
+    """Horizontal bar chart ranking *dimension* by *value_column*."""
     if frame.empty:
         return empty_figure(title)
-    dimension_labels = {
-        "Provinsi": "Provinsi",
-        "Kategori Produk": "Kategori Produk",
-        "Opsi Pengiriman": "Opsi Pengiriman",
-    }
     data = frame.groupby(dimension, as_index=False)[value_column].sum()
     data = data.sort_values(value_column, ascending=True)
     if top_n:
@@ -107,35 +110,29 @@ def ranked_bar(
         marker_color=COLORWAY[0],
         hovertemplate="%{y}<br>%{x:,.0f}<extra></extra>",
     ))
+    x_title = "Pembayaran (IDR)" if value_column == "Total Pembayaran (IDR)" else "Jumlah Pesanan"
     figure.update_layout(
         template=PLOT_TEMPLATE,
         title=title,
         height=380,
-        xaxis_title="Pembayaran (IDR)" if value_column == "Total Pembayaran (IDR)" else "Jumlah Pesanan",
+        xaxis_title=x_title,
         font={"family": "Arial, sans-serif", "color": "#D8E0E5"},
         paper_bgcolor=PANEL_COLOR,
         plot_bgcolor=PANEL_COLOR,
         margin={"l": 24, "r": 24, "t": 64, "b": 24},
         xaxis={"gridcolor": "#2B3039", "zerolinecolor": "#343943"},
-        yaxis={
-            "title": dimension_labels.get(dimension, dimension),
-            "gridcolor": "#2B3039",
-        },
+        yaxis={"title": dimension, "gridcolor": "#2B3039"},
         showlegend=False,
     )
     return figure
 
 
 def category_frequency(frame: pd.DataFrame) -> go.Figure:
+    """Horizontal bar chart of the top-10 product categories by order count."""
     if frame.empty:
         return empty_figure("Kategori Produk dalam Pesanan")
-    categories = frame[["ID Pesanan", "Kategori Produk"]].copy()
-    categories["Kategori Produk"] = categories["Kategori Produk"].str.split(",")
-    categories = categories.explode("Kategori Produk")
-    categories["Kategori Produk"] = categories["Kategori Produk"].str.strip()
     data = (
-        categories.groupby("Kategori Produk")["ID Pesanan"]
-        .nunique()
+        category_counts(frame)
         .sort_values(ascending=True)
         .tail(10)
         .rename("Jumlah Pesanan")
@@ -166,6 +163,7 @@ def category_frequency(frame: pd.DataFrame) -> go.Figure:
 
 
 def payment_donut(frame: pd.DataFrame) -> go.Figure:
+    """Donut chart showing payment-value composition by payment method."""
     if frame.empty:
         return empty_figure("Metode Pembayaran")
     data = frame.groupby("Metode Pembayaran", as_index=False)["Total Pembayaran (IDR)"].sum()
@@ -196,6 +194,7 @@ def payment_donut(frame: pd.DataFrame) -> go.Figure:
 
 
 def status_donut(frame: pd.DataFrame) -> go.Figure:
+    """Donut chart showing order-count composition by order status."""
     if frame.empty:
         return empty_figure("Status Pesanan")
     data = frame.groupby("Status Pesanan")["ID Pesanan"].nunique().sort_values(ascending=False)
