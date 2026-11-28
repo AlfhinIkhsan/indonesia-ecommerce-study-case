@@ -1,0 +1,85 @@
+from io import BytesIO
+from pathlib import Path
+from urllib.request import urlopen
+from zipfile import ZipFile
+
+import pandas as pd
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "data" / "Indonesia_ECommerce_Study_Case.xlsx"
+SOURCE_URL = (
+    "https://www.kaggle.com/api/v1/datasets/download/"
+    "zkyfauzi/indonesia-ecommerce-sales"
+)
+SOURCE_FILE = "indonesia_ecommerce_sales_challenging.csv"
+
+
+def main() -> None:
+    with urlopen(SOURCE_URL, timeout=60) as response:
+        archive = ZipFile(BytesIO(response.read()))
+    with archive.open(SOURCE_FILE) as source_file:
+        source = pd.read_csv(source_file, sep=";", encoding="utf-8")
+
+    orders = pd.DataFrame(
+        {
+            "ID Pesanan": source["order_id"],
+            "Tanggal Pesanan": source["order_date"],
+            "Provinsi": source["Provinsi"],
+            "Kota/Kabupaten": source["Kota/Kabupaten"],
+            "Kategori Produk": source["product_categories"],
+            "Jumlah Kategori": source["num_product_categories"],
+            "Status Pesanan": source["Status Pesanan"],
+            "Alasan Pembatalan": source["Alasan Pembatalan"],
+            "Opsi Pengiriman": source["Opsi Pengiriman"],
+            "Metode Pembayaran": source["Metode Pembayaran"],
+            "Jumlah Item": source["total_qty"],
+            "Jumlah Retur": source["total_returned_qty"],
+            "Diskon (IDR)": source["Total Diskon"],
+            "Ongkir Pembeli (IDR)": source["Ongkos Kirim Dibayar oleh Pembeli"],
+            "Subsidi Ongkir (IDR)": source["Estimasi Potongan Biaya Pengiriman"],
+            "Total Pembayaran (IDR)": source["Total Pembayaran"],
+            "Estimasi Ongkir (IDR)": source["Perkiraan Ongkos Kirim"],
+            "Waktu Dibuat": source["Waktu Pesanan Dibuat"],
+        }
+    )
+    dates = pd.to_datetime(orders["Tanggal Pesanan"], format="mixed", dayfirst=True, errors="coerce")
+    notes = pd.DataFrame(
+        [
+            ("Dataset", "Indonesia E-Commerce Sales"),
+            ("Sumber Kaggle", "https://www.kaggle.com/datasets/zkyfauzi/indonesia-ecommerce-sales"),
+            ("Pemilik dataset", "ZkyFauzi"),
+            ("Lisensi", "CC0: Public Domain (sebagaimana dicantumkan Kaggle)"),
+            ("Jumlah baris sumber", len(orders)),
+            ("Periode tanggal valid", f"{dates.min():%Y-%m-%d} sampai {dates.max():%Y-%m-%d}"),
+            ("Mata uang", "Rupiah (IDR)"),
+            ("Karakter data", "Data sintetis untuk latihan preprocessing, bukan transaksi bisnis nyata."),
+            (
+                "Pembersihan pada aplikasi",
+                "Tanggal invalid dikeluarkan; variasi label pembayaran dan status dinormalisasi.",
+            ),
+            (
+                "Keterbatasan",
+                "Data tidak menyediakan harga modal atau laba. Nilai pembayaran bukan metrik profit.",
+            ),
+        ],
+        columns=["Informasi", "Keterangan"],
+    )
+
+    with pd.ExcelWriter(OUTPUT, engine="openpyxl") as writer:
+        orders.to_excel(writer, sheet_name="Pesanan", index=False)
+        notes.to_excel(writer, sheet_name="Sumber", index=False)
+        order_sheet = writer.sheets["Pesanan"]
+        order_sheet.freeze_panes = "A2"
+        order_sheet.auto_filter.ref = order_sheet.dimensions
+        order_sheet.column_dimensions["E"].width = 45
+        order_sheet.column_dimensions["H"].width = 58
+        order_sheet.column_dimensions["I"].width = 48
+        writer.sheets["Sumber"].column_dimensions["A"].width = 32
+        writer.sheets["Sumber"].column_dimensions["B"].width = 96
+
+    print(f"Prepared {len(orders):,} source orders at {OUTPUT}")
+
+
+if __name__ == "__main__":
+    main()
