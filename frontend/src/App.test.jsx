@@ -36,11 +36,11 @@ const dashboard = {
 beforeEach(() => {
   vi.restoreAllMocks();
   globalThis.fetch = vi.fn(async (url) => {
-    if (String(url).endsWith("/api/metadata")) {
+    if (String(url).endsWith("/meta.json")) {
       return { ok: true, json: async () => metadata };
     }
-    if (String(url).includes("/api/dashboard")) {
-      return { ok: true, json: async () => dashboard };
+    if (String(url).endsWith("/orders.json")) {
+      return { ok: true, json: async () => [] };
     }
     return { ok: false, json: async () => ({ detail: "Not found" }) };
   });
@@ -50,7 +50,7 @@ describe("App", () => {
   it("loads metadata and renders an empty dashboard safely", async () => {
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByText("Tidak terdapat pesanan")).toBeInTheDocument();
+      expect(screen.getByText("Tidak terdapat pesanan pada kriteria yang dipilih.")).toBeInTheDocument();
     });
   });
 
