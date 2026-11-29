@@ -26,6 +26,12 @@ from src.visualization import (
     status_donut,
 )
 
+try:
+    import api.main
+    _has_api = True
+except ImportError:
+    _has_api = False
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_DATA = Path(__file__).resolve().parent / "data" / "Indonesia_ECommerce_Study_Case.xlsx"
@@ -471,6 +477,12 @@ with gr.Blocks(**_blocks_kwargs) as demo:
         outputs=[start_date, end_date, province_filter, category_filter, method_filter],
     )
     demo.load(update_dashboard, inputs=filter_inputs, outputs=dashboard_outputs)
+
+if _has_api:
+    # Mount FastAPI REST endpoints (/api/*) onto the Gradio ASGI app
+    app = gr.mount_gradio_app(api.main.app, demo, path="/")
+else:
+    app = demo
 
 
 if __name__ == "__main__":

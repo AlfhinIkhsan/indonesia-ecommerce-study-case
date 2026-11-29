@@ -74,16 +74,20 @@ pytest tests/ -v
 2. Push repo ini ke Space.
 3. Dashboard akan langsung aktif menggunakan `app.py`.
 
-### B. Deploy Full-Stack (Frontend React di Vercel + Backend FastAPI di Hugging Face Spaces Docker)
+### B. Deploy Full-Stack Gratis (Frontend React di Vercel + Backend di HF Spaces SDK Gradio)
 
-#### Langkah 1: Deploy Backend ke Hugging Face Spaces (Docker)
-1. Buat Space baru di Hugging Face dengan SDK **Docker** (pilihVisibility **Public**).
-2. Upload file backend: `Dockerfile.api` (di-rename menjadi `Dockerfile`), `requirements-api.txt`, `api/`, `src/`, dan `data/`.
-3. Setelah build selesai, backend akan berjalan di URL `https://<username>-<space-name>.hf.space`.
+Anda **tidak perlu membayar Docker** di Hugging Face. Cukup pakai **Space SDK Gradio (CPU Basic - Free Tier)**, karena `app.py` sudah dikonfigurasi untuk meng-host UI Gradio **sekaligus** endpoint REST API `/api/*` untuk Frontend React Vercel.
 
-#### Langkah 2: Deploy Frontend React ke Vercel
-1. Hubungkan repository GitHub ini ke Vercel.
+#### Langkah 1: Deploy Backend ke Hugging Face Spaces (Gradio - FREE Tier)
+1. Buat Space baru di Hugging Face dengan **SDK: Gradio** (Hardware: **CPU Basic - Free**).
+2. Upload / push seluruh repository ini ke Space tersebut.
+3. Setelah build selesai (sekitar 1 menit), Space Anda memiliki 2 fungsi:
+   - UI Gradio di root URL: `https://<username>-<space-name>.hf.space`
+   - Endpoint REST API FastAPI untuk React: `https://<username>-<space-name>.hf.space/api/...`
+
+#### Langkah 2: Deploy Frontend React ke Vercel (FREE Tier)
+1. Buka [vercel.com/new](https://vercel.com/new) -> Impor repo GitHub ini.
 2. Vercel akan membaca `vercel.json` secara otomatis (`outputDirectory: frontend/dist`).
-3. Tambahkan Environment Variable di Vercel:
+3. Tambahkan **Environment Variable** di Vercel:
    - `VITE_API_BASE_URL` = `https://<username>-<space-name>.hf.space`
-4. Klik **Deploy**. Frontend React akan terhubung langsung ke backend FastAPI di Hugging Face Spaces.
+4. Klik **Deploy**. Frontend React di Vercel akan otomatis mengambil data dari HF Space Free Tier Anda.
