@@ -44,8 +44,8 @@ pembayaran dari dataset latihan e-commerce Indonesia.
 
 ## Target Deployment
 
-- **Hugging Face Spaces (Gradio)** — Dashboard analitik cepat dengan SDK Gradio (`python app.py`).
-- **Vercel (React Frontend)** + **Hugging Face Spaces Docker (FastAPI Backend)** — Arsitektur terpisah untuk tampilan web modern responsif dengan backend FastAPI serverless/container.
+- **Vercel (React Frontend)** + **Render.com (FastAPI Backend)** — Arsitektur full-stack modern 100% gratis.
+- **Lokal (`python app.py` / `uvicorn api.main:app`)** — Dashboard Gradio & server API untuk pengembangan lokal.
 
 ## Persyaratan Non-Fungsional
 

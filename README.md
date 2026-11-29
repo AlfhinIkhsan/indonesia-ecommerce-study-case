@@ -66,28 +66,24 @@ pytest tests/ -v
 - Tren pembayaran bulanan, retur, pembatalan, rincian provinsi, dan kategori
 - Unduhan dataset Excel serta workbook Excel berisi ringkasan KPI dan transaksi sesuai filter
 
-## Hugging Face Spaces & Deployment Vercel
+## Deployment Full-Stack 100% Gratis (Render + Vercel)
 
-### A. Deploy Gradio App (Hugging Face Spaces - SDK Gradio)
+Karena Hugging Face Compute Spaces memerlukan akun berbayar, arsitektur ini dirancang **100% GRATIS** menggunakan **Render.com** (Backend API) dan **Vercel** (Frontend Web).
 
-1. Buat Space baru dengan SDK **Gradio**.
-2. Push repo ini ke Space.
-3. Dashboard akan langsung aktif menggunakan `app.py`.
+### Langkah 1: Deploy Backend FastAPI ke Render.com (FREE)
+1. Buka [dashboard.render.com](https://dashboard.render.com) -> Klik **New +** -> **Web Service**.
+2. Hubungkan repository GitHub ini: `AlfhinIkhsan/indonesia-ecommerce-study-case`.
+3. Konfigurasi:
+   - **Name:** `indonesia-ecommerce-api`
+   - **Environment:** `Python 3`
+   - **Build Command:** `pip install -e .[api]`
+   - **Start Command:** `uvicorn api.main:app --host 0.0.0.0 --port $PORT`
+   - **Instance Type:** `Free`
+4. Klik **Create Web Service**. Dapatkan URL backend Anda (misal `https://indonesia-ecommerce-api.onrender.com`).
 
-### B. Deploy Full-Stack Gratis (Frontend React di Vercel + Backend di HF Spaces SDK Gradio)
-
-Anda **tidak perlu membayar Docker** di Hugging Face. Cukup pakai **Space SDK Gradio (CPU Basic - Free Tier)**, karena `app.py` sudah dikonfigurasi untuk meng-host UI Gradio **sekaligus** endpoint REST API `/api/*` untuk Frontend React Vercel.
-
-#### Langkah 1: Deploy Backend ke Hugging Face Spaces (Gradio - FREE Tier)
-1. Buat Space baru di Hugging Face dengan **SDK: Gradio** (Hardware: **CPU Basic - Free**).
-2. Upload / push seluruh repository ini ke Space tersebut.
-3. Setelah build selesai (sekitar 1 menit), Space Anda memiliki 2 fungsi:
-   - UI Gradio di root URL: `https://<username>-<space-name>.hf.space`
-   - Endpoint REST API FastAPI untuk React: `https://<username>-<space-name>.hf.space/api/...`
-
-#### Langkah 2: Deploy Frontend React ke Vercel (FREE Tier)
-1. Buka [vercel.com/new](https://vercel.com/new) -> Impor repo GitHub ini.
-2. Vercel akan membaca `vercel.json` secara otomatis (`outputDirectory: frontend/dist`).
-3. Tambahkan **Environment Variable** di Vercel:
-   - `VITE_API_BASE_URL` = `https://<username>-<space-name>.hf.space`
-4. Klik **Deploy**. Frontend React di Vercel akan otomatis mengambil data dari HF Space Free Tier Anda.
+### Langkah 2: Deploy Frontend React ke Vercel (FREE)
+1. Buka [vercel.com/new](https://vercel.com/new) -> Impor repository `indonesia-ecommerce-study-case`.
+2. Vercel secara otomatis membaca `vercel.json` (`outputDirectory: frontend/dist`).
+3. Tambahkan **Environment Variable**:
+   - `VITE_API_BASE_URL` = `https://indonesia-ecommerce-api.onrender.com`
+4. Klik **Deploy**. Frontend React di Vercel siap digunakan secara publik dan terhubung ke backend Render.
