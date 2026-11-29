@@ -92,6 +92,14 @@ def _apply_filters(
     payment_methods: list[str] | None,
 ) -> pd.DataFrame:
     try:
+        if start_date and end_date:
+            start = pd.Timestamp(start_date)
+            end = pd.Timestamp(end_date)
+            if start > end:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Tanggal mulai tidak boleh lebih besar dari tanggal akhir.",
+                )
         return filter_data(
             data.clean,
             start_date or None,

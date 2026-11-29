@@ -181,6 +181,7 @@ function ChartCard({ title, empty, children }) {
 
 export default function App() {
   const [meta, setMeta] = useState(null);
+  const activeRequestRef = useRef(null);
   const [filters, setFilters] = useState({
     startDate: "",
     endDate: "",
@@ -195,20 +196,27 @@ export default function App() {
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const loadDashboard = useCallback(async (activeFilters) => {
+    activeRequestRef.current?.abort();
+    const controller = new AbortController();
+    activeRequestRef.current = controller;
     setLoading(true);
     setError("");
     try {
       const qs = buildFilterQuery(activeFilters);
-      const res = await fetch(apiUrl(`/api/dashboard${qs ? `?${qs}` : ""}`));
+      const res = await fetch(apiUrl(`/api/dashboard${qs ? `?${qs}` : ""}`), {
+        signal: controller.signal,
+      });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || `Gagal memuat data (${res.status})`);
       }
-      setData(await res.json());
+      if (!controller.signal.aborted) setData(await res.json());
     } catch (err) {
-      setError(err.message || "Terjadi kesalahan saat memuat dashboard.");
+      if (err.name !== "AbortError") {
+        setError(err.message || "Terjadi kesalahan saat memuat dashboard.");
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
@@ -268,6 +276,13 @@ export default function App() {
     : [];
 
   const exportHref = apiUrl(`/api/export?${buildFilterQuery(filters)}`);
+  const applyFilters = () => {
+    if (filters.startDate && filters.endDate && filters.startDate > filters.endDate) {
+      setError("Tanggal mulai tidak boleh lebih besar dari tanggal akhir.");
+      return;
+    }
+    loadDashboard(filters);
+  };
 
   return (
     <div className="mx-auto max-w-[1520px] space-y-5 px-4 py-6 sm:px-6">
@@ -369,7 +384,7 @@ export default function App() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => loadDashboard(filters)}
+                onClick={applyFilters}
                 disabled={loading}
                 className="rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-teal-400 disabled:opacity-60"
               >

@@ -112,6 +112,13 @@ class TestFastAPI:
         bad = client.get("/api/dashboard", params={"start_date": "not-a-date"})
         assert bad.status_code == 400
 
+        reversed_dates = client.get(
+            "/api/dashboard",
+            params={"start_date": "2025-12-31", "end_date": "2025-01-01"},
+        )
+        assert reversed_dates.status_code == 400
+        assert "Tanggal mulai" in reversed_dates.json()["detail"]
+
         export = client.get("/api/export", params={"categories": ["Mangkok"]})
         assert export.status_code == 200
         assert "spreadsheetml" in export.headers["content-type"]
