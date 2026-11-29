@@ -27,6 +27,11 @@ import {
 
 const COLORS = ["#43D6CA", "#F28B65", "#A78BFA", "#4FA3D1", "#E4C46A", "#94A3B8"];
 const KAGGLE_URL = "https://www.kaggle.com/datasets/zkyfauzi/indonesia-ecommerce-sales";
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+
+function apiUrl(path) {
+  return `${API_BASE}${path}`;
+}
 
 function formatIdr(value) {
   return `Rp ${Math.round(Number(value) || 0).toLocaleString("id-ID")}`;
@@ -194,7 +199,7 @@ export default function App() {
     setError("");
     try {
       const qs = buildFilterQuery(activeFilters);
-      const res = await fetch(`/api/dashboard${qs ? `?${qs}` : ""}`);
+      const res = await fetch(apiUrl(`/api/dashboard${qs ? `?${qs}` : ""}`));
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || `Gagal memuat data (${res.status})`);
@@ -211,7 +216,7 @@ export default function App() {
     let active = true;
     (async () => {
       try {
-        const res = await fetch("/api/metadata");
+        const res = await fetch(apiUrl("/api/metadata"));
         if (!res.ok) throw new Error("Metadata API tidak tersedia.");
         const metaJson = await res.json();
         if (!active) return;
@@ -262,7 +267,7 @@ export default function App() {
       ]
     : [];
 
-  const exportHref = `/api/export?${buildFilterQuery(filters)}`;
+  const exportHref = apiUrl(`/api/export?${buildFilterQuery(filters)}`);
 
   return (
     <div className="mx-auto max-w-[1520px] space-y-5 px-4 py-6 sm:px-6">
@@ -293,7 +298,7 @@ export default function App() {
           · CC0 · Rupiah · data sintetis untuk pembelajaran, bukan transaksi bisnis nyata.
         </p>
         <a
-          href="/api/download-source"
+          href={apiUrl("/api/download-source")}
           className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800"
         >
           <Download className="h-3.5 w-3.5" />
