@@ -107,7 +107,7 @@ def clean_sales_data(frame: pd.DataFrame) -> tuple[pd.DataFrame, QualityReport]:
     working.loc[status_labels.eq("telah dikirim"), "Status Pesanan"] = "Terkirim"
     working.loc[
         status_labels.str.startswith("pesanan diterima"), "Status Pesanan"
-    ] = "Dalam Masa Retur"
+    ] = "Diterima (masa pengembalian)"
 
     working["ID Pesanan"] = clean_order_id
     working["Bulan Mulai"] = working["Tanggal Pesanan"].dt.to_period("M").dt.to_timestamp()

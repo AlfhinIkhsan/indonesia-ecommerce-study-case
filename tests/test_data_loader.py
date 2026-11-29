@@ -7,7 +7,14 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.data_loader import REQUIRED_COLUMNS, load_workbook, normalize_columns
+from scripts.build_clean_data import build_clean_cache
+from src.cleaning import clean_sales_data
+from src.data_loader import (
+    REQUIRED_COLUMNS,
+    load_clean_cache,
+    load_workbook,
+    normalize_columns,
+)
 
 
 class TestNormalizeColumns:
@@ -58,3 +65,23 @@ class TestLoadWorkbook:
         assert len(frame) == 1
         target.unlink()
         assert not target.exists()
+
+    def test_compressed_cache_matches_workbook_cleaning(self, tmp_path: Path):
+        data_path = (
+            Path(__file__).resolve().parents[1] / "data" / "Indonesia_ECommerce_Study_Case.xlsx"
+        )
+        raw = load_workbook(data_path)
+        expected_frame, expected_quality = clean_sales_data(raw)
+        cache_path = tmp_path / "cleaned.csv.gz"
+        quality_path = tmp_path / "quality.json"
+
+        build_clean_cache(data_path, cache_path, quality_path)
+        actual_frame, actual_quality = load_clean_cache(cache_path, quality_path)
+
+        pd.testing.assert_frame_equal(
+            actual_frame.reset_index(drop=True),
+            expected_frame.reset_index(drop=True),
+            check_dtype=False,
+            check_names=True,
+        )
+        assert actual_quality == expected_quality

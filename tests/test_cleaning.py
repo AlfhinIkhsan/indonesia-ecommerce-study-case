@@ -93,6 +93,23 @@ class TestCleanSalesData:
         assert "Selesai" in statuses
         assert "Dibatalkan" in statuses
         assert "Dalam Pengiriman" in statuses
+        assert "Diterima (masa pengembalian)" not in statuses
+
+    def test_received_order_status_is_not_mislabeled_as_in_return(self):
+        raw = _make_raw_frame(
+            **{
+                "Status Pesanan": [
+                    "Pesanan diterima, Pembeli masih dapat mengajukan "
+                    "pengembalian hingga 01/02/2025",
+                    "Batal",
+                    "Selesai",
+                ]
+            }
+        )
+
+        clean, _ = clean_sales_data(raw)
+
+        assert clean.loc[0, "Status Pesanan"] == "Diterima (masa pengembalian)"
 
     def test_payment_method_normalization(self):
         raw = _make_raw_frame()

@@ -41,6 +41,7 @@ def calculate_kpis(frame: pd.DataFrame) -> dict[str, float | int]:
     return {
         "payment_total": payment_total,
         "total_orders": total_orders,
+        "paid_orders": paid_orders,
         "completed_orders": int(
             frame.loc[frame["Status Pesanan"] == "Selesai", "ID Pesanan"].nunique()
         ),
@@ -51,9 +52,21 @@ def calculate_kpis(frame: pd.DataFrame) -> dict[str, float | int]:
     }
 
 
+def format_number_id(value: int | float) -> str:
+    """Format a number with Indonesian thousands separators."""
+    number = int(round(value))
+    digits = str(abs(number))
+    groups = []
+    while digits:
+        groups.append(digits[-3:])
+        digits = digits[:-3]
+    formatted = ".".join(reversed(groups)) or "0"
+    return f"-{formatted}" if number < 0 else formatted
+
+
 def format_idr(value: float) -> str:
     """Format a numeric amount as Indonesian Rupiah."""
-    return f"Rp {value:,.0f}".replace(",", ".")
+    return f"Rp {format_number_id(value)}"
 
 
 def generate_insights(frame: pd.DataFrame) -> str:
@@ -73,7 +86,8 @@ def generate_insights(frame: pd.DataFrame) -> str:
         category_orders = int(cat_counts.max())
         cat_sentence = (
             f"Kategori yang paling sering tercantum pada pesanan adalah **{top_category}** "
-            f"({category_orders:,} pesanan; satu pesanan dapat memuat lebih dari satu kategori)."
+            f"({format_number_id(category_orders)} pesanan; satu pesanan dapat memuat "
+            "lebih dari satu kategori)."
         )
 
     top_method = str(frame.groupby("Metode Pembayaran")["ID Pesanan"].nunique().idxmax())

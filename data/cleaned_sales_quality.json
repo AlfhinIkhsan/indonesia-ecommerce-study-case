@@ -1,0 +1,10 @@
+{
+  "initial_rows": 18868,
+  "valid_rows": 18832,
+  "missing_values": 754,
+  "duplicate_ids": 0,
+  "invalid_rows": 36,
+  "excluded_reasons": {
+    "Tanggal pesanan tidak valid": 36
+  }
+}

@@ -5,7 +5,6 @@ __pycache__/
 .env
 .env.*
 !.env.example
-.gradio/
 *.xlsx~
 .DS_Store
 Thumbs.db
@@ -20,3 +19,8 @@ htmlcov/
 .coverage
 node_modules/
 frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/lighthouse-reports/
+frontend/.lighthouseci/
+.vercel

@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  :focus-visible {
+    outline: 3px solid #5eead4;
+    outline-offset: 2px;
+  }
+
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -16,5 +21,16 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     background: #3f3f46;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -1,92 +1,13 @@
-"""Smoke and regression tests for visualization, Gradio app, and FastAPI endpoints."""
+"""Regression tests for the FastAPI endpoints and data contracts."""
 
 from __future__ import annotations
-
-from pathlib import Path
 
 import pandas as pd
 import pytest
 
-from src.visualization import (
-    category_frequency,
-    monthly_trend,
-    payment_donut,
-    ranked_bar,
-    status_donut,
-)
-
-
-def _sample_clean_frame() -> pd.DataFrame:
-    return pd.DataFrame(
-        {
-            "ID Pesanan": ["ORD-001", "ORD-002", "ORD-003"],
-            "Tanggal Pesanan": pd.to_datetime(["2025-01-10", "2025-02-15", "2025-03-20"]),
-            "Provinsi": ["DKI Jakarta", "Jawa Barat", "DKI Jakarta"],
-            "Kota/Kabupaten": ["Jakarta Selatan", "Bandung", "Jakarta Barat"],
-            "Kategori Produk": ["Mangkok", "Mangkok Sambal / Saus, Piring", "Mangkok"],
-            "Jumlah Kategori": [1, 2, 1],
-            "Status Pesanan": ["Selesai", "Selesai", "Dibatalkan"],
-            "Alasan Pembatalan": ["", "", "Stok habis"],
-            "Opsi Pengiriman": ["Reguler", "Ekonomi", "Reguler"],
-            "Metode Pembayaran": ["COD", "ShopeePay", "COD"],
-            "Jumlah Item": [2.0, None, 1.0],
-            "Jumlah Retur": [0, 1, 0],
-            "Diskon (IDR)": [0, 0, 0],
-            "Ongkir Pembeli (IDR)": [10000, 10000, 10000],
-            "Subsidi Ongkir (IDR)": [0, 0, 0],
-            "Total Pembayaran (IDR)": [100_000, 200_000, 0],
-            "Estimasi Ongkir (IDR)": [10000, 10000, 10000],
-            "Waktu Dibuat": ["2025-01-10 10:00", "2025-02-15 11:00", "2025-03-20 12:00"],
-            "Bulan Mulai": pd.to_datetime(["2025-01-01", "2025-02-01", "2025-03-01"]),
-            "Bulan": ["2025-01", "2025-02", "2025-03"],
-        }
-    )
-
-
-class TestVisualization:
-    """Verify Plotly charts render cleanly for populated and empty frames."""
-
-    def test_charts_populated_and_empty(self):
-        frame = _sample_clean_frame()
-        empty = frame.head(0)
-        for builder in (monthly_trend, category_frequency, payment_donut, status_donut):
-            assert builder(frame).data
-            assert len(builder(empty).layout.annotations) == 1
-
-        bar = ranked_bar(frame, "Provinsi", "Top Provinsi", "Total Pembayaran (IDR)", top_n=5)
-        assert bar.data
-        empty_bar = ranked_bar(empty, "Provinsi", "Top", "Total Pembayaran (IDR)")
-        assert len(empty_bar.layout.annotations) == 1
-
-
-class TestGradioApp:
-    """Verify Gradio dashboard callbacks and export caching."""
-
-    def test_update_dashboard_filter_and_cache(self):
-        import app
-
-        if app._data is None:
-            pytest.skip("Default dataset not loaded")
-
-        res1 = app.update_dashboard(None, None, None, ["Mangkok"], None)
-        assert len(res1) == 10
-        assert "Mangkok Sambal / Saus" not in res1[6]
-        export_path = res1[8]
-        assert export_path is not None and Path(export_path).exists()
-
-        res2 = app.update_dashboard(None, None, None, ["Mangkok"], None)
-        assert res2[8] == export_path
-
-        empty_res = app.update_dashboard("2020-01-01", "2020-01-02", None, None, None)
-        assert empty_res[8] is None
-        assert "Tidak terdapat pesanan" in empty_res[6]
-
-        reset = app.reset_filters()
-        assert len(reset) == 5
-
 
 class TestFastAPI:
-    """Verify FastAPI endpoints if FastAPI is installed."""
+    """Verify API behavior, response schemas, and security headers."""
 
     def test_endpoints(self):
         fastapi = pytest.importorskip("fastapi")
@@ -132,6 +53,12 @@ class TestFastAPI:
         assert api.main._data.quality.valid_rows == 18_832
         assert api.main._data.quality.invalid_rows == 36
         assert api.main._data.clean["Total Pembayaran (IDR)"].sum() == 959_708_012
+        assert (
+            api.main._data.clean["Status Pesanan"]
+            .eq("Diterima (masa pengembalian)")
+            .sum()
+            == 160
+        )
 
         from fastapi.testclient import TestClient
 
@@ -139,8 +66,84 @@ class TestFastAPI:
         jakarta = client.get("/api/dashboard", params={"provinces": "DKI Jakarta"})
         payload = jakarta.json()
         assert payload["kpis"]["total_orders"] == 2_666
+        assert payload["kpis"]["paid_orders"] == 2_317
         assert payload["kpis"]["payment_total"] == 126_597_958
         assert "**COD**" in payload["insights"]
+        assert payload["preview_limit"] == 200
+        assert payload["quality"]["zero_payment_orders"] >= 0
+        assert payload["quality"]["missing_item_rows"] >= 0
+
+    def test_dashboard_counts_paid_and_missing_data_for_default_and_filtered_views(self):
+        from fastapi.testclient import TestClient
+
+        import api.main
+
+        client = TestClient(api.main.app)
+        default = client.get("/api/dashboard").json()
+        before_gap = client.get(
+            "/api/dashboard",
+            params={"start_date": "2024-01-01", "end_date": "2024-11-30"},
+        ).json()
+        within_gap_year = client.get(
+            "/api/dashboard",
+            params={"start_date": "2025-01-01", "end_date": "2025-12-31"},
+        ).json()
+
+        assert default["kpis"]["paid_orders"] == 16_209
+        assert default["quality"]["zero_payment_orders"] == 2_623
+        assert default["quality"]["missing_item_rows"] == 282
+        assert default["missing_months"] == ["2024-12", "2025-07"]
+        assert before_gap["missing_months"] == []
+        assert within_gap_year["missing_months"] == ["2025-07"]
+
+    def test_dashboard_contract_includes_gaps_preview_limit_and_payment_breakdown(self):
+        from fastapi.testclient import TestClient
+
+        import api.main
+
+        if api.main._data is None:
+            pytest.skip("Default dataset not loaded")
+
+        response = TestClient(api.main.app).get("/api/dashboard")
+        payload = response.json()
+
+        assert response.status_code == 200
+        assert payload["missing_months"] == ["2024-12", "2025-07"]
+        assert payload["preview_limit"] == 200
+        assert len(payload["preview"]) == payload["preview_limit"]
+        assert payload["quality"]["zero_payment_orders"] == 2_623
+        assert payload["quality"]["missing_item_rows"] == 282
+        assert len(payload["others_breakdown"]) > 0
+
+    def test_query_filter_limits_and_security_headers(self):
+        from fastapi.testclient import TestClient
+
+        import api.main
+
+        client = TestClient(api.main.app)
+        too_many_filters = client.get(
+            "/api/dashboard",
+            params=[("provinces", str(index)) for index in range(51)],
+        )
+        too_long_filter = client.get("/api/dashboard", params={"categories": "x" * 101})
+        metadata = client.get("/api/metadata")
+
+        assert too_many_filters.status_code == 400
+        assert too_long_filter.status_code == 400
+        assert metadata.headers["x-content-type-options"] == "nosniff"
+        assert "s-maxage=300" in metadata.headers["cache-control"]
+
+    def test_cors_does_not_allow_unlisted_origin(self):
+        from fastapi.testclient import TestClient
+
+        import api.main
+
+        response = TestClient(api.main.app).get(
+            "/api/metadata",
+            headers={"Origin": "https://untrusted.example"},
+        )
+
+        assert "access-control-allow-origin" not in response.headers
 
     def test_monthly_trend_inserts_null_for_months_without_orders(self, monkeypatch):
         from fastapi.testclient import TestClient
@@ -148,9 +151,15 @@ class TestFastAPI:
         import api.main
         from src.cleaning import QualityReport
 
-        frame = _sample_clean_frame().drop(index=1).copy()
-        frame["Bulan"] = frame["Tanggal Pesanan"].dt.strftime("%Y-%m")
-        frame["Bulan Mulai"] = frame["Tanggal Pesanan"].dt.to_period("M").dt.to_timestamp()
+        frame = api.main._require_data().clean
+        frame = pd.concat(
+            [
+                frame.loc[frame["Bulan"] == "2025-01"].head(1),
+                frame.loc[frame["Bulan"] == "2025-03"].head(1),
+            ],
+            ignore_index=True,
+        )
+        assert len(frame) == 2
         report = QualityReport(2, 2, 0, 0, 0, {})
         monkeypatch.setattr(
             api.main,
@@ -182,3 +191,27 @@ class TestFastAPI:
         exported = pd.read_excel(BytesIO(response.content), sheet_name="Pesanan")
         assert response.status_code == 200
         assert len(exported) == dashboard["filtered_count"] == 2_666
+
+    def test_default_excel_export_is_cached(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        import api.main
+
+        if api.main._data is None:
+            pytest.skip("Default dataset not loaded")
+
+        def fake_build_excel_bytes(frame):
+            assert isinstance(frame, pd.DataFrame)
+            assert not frame.empty
+            return b"cached workbook"
+
+        monkeypatch.setattr(api.main, "_build_excel_bytes", fake_build_excel_bytes)
+        api.main._default_excel_bytes.cache_clear()
+        try:
+            client = TestClient(api.main.app)
+            first = client.get("/api/export")
+            second = client.get("/api/export")
+            assert first.content == second.content == b"cached workbook"
+            assert api.main._default_excel_bytes.cache_info().hits == 1
+        finally:
+            api.main._default_excel_bytes.cache_clear()

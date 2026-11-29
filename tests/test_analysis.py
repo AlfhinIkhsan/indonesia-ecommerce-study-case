@@ -10,6 +10,7 @@ from src.analysis import (
     category_counts,
     filter_data,
     format_idr,
+    format_number_id,
     generate_insights,
 )
 
@@ -50,6 +51,7 @@ class TestCalculateKPIs:
         frame = _make_clean_frame()
         kpis = calculate_kpis(frame)
         assert kpis["payment_total"] == 555_000
+        assert kpis["paid_orders"] == 3
 
     def test_completed_orders(self):
         frame = _make_clean_frame()
@@ -174,11 +176,13 @@ class TestFilterData:
 
     def test_generate_insights_and_format_idr(self):
         assert format_idr(150000) == "Rp 150.000"
+        assert format_number_id(5415) == "5.415"
         frame = _make_clean_frame()
         text = generate_insights(frame)
         assert "Jawa Timur" in text
         assert "COD" in text
         assert "25,00%" in text
+        assert "2 pesanan" in text
         assert "Tidak terdapat pesanan" in generate_insights(frame.head(0))
 
     def test_payment_method_filter(self):

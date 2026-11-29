@@ -5,6 +5,7 @@ from src.analysis import (
     category_counts,
     filter_data,
     format_idr,
+    format_number_id,
     generate_insights,
 )
 from src.cleaning import QualityReport, clean_sales_data
@@ -16,6 +17,7 @@ __all__ = [
     "clean_sales_data",
     "filter_data",
     "format_idr",
+    "format_number_id",
     "generate_insights",
     "load_workbook",
     "QualityReport",

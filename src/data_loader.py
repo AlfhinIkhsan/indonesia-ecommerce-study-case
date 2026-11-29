@@ -1,7 +1,10 @@
+import json
 from collections.abc import Iterable
 from pathlib import Path
 
 import pandas as pd
+
+from src.cleaning import NUMERIC_COLUMNS, QualityReport
 
 REQUIRED_COLUMNS = [
     "ID Pesanan",
@@ -59,3 +62,25 @@ def load_workbook(file_path: str | Path, sheet_name: str = "Pesanan") -> pd.Data
             + ". Pastikan workbook dataset studi kasus tersedia."
         )
     return frame
+
+
+def load_clean_cache(
+    csv_path: str | Path,
+    quality_path: str | Path,
+) -> tuple[pd.DataFrame, QualityReport]:
+    csv_file = Path(csv_path)
+    quality_file = Path(quality_path)
+    if not csv_file.exists() or not quality_file.exists():
+        raise FileNotFoundError(
+            f"Cache data tidak lengkap: {csv_file} dan {quality_file} harus tersedia."
+        )
+
+    frame = pd.read_csv(csv_file, compression="gzip", keep_default_na=False)
+    for column in ("Tanggal Pesanan", "Bulan Mulai"):
+        frame[column] = pd.to_datetime(frame[column], errors="raise")
+    for column in NUMERIC_COLUMNS:
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+
+    with quality_file.open(encoding="utf-8") as quality_file_handle:
+        quality = QualityReport(**json.load(quality_file_handle))
+    return frame, quality
