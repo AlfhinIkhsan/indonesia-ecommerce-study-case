@@ -11,9 +11,8 @@ bersumber dari [Kaggle — Indonesia E-Commerce Sales](https://www.kaggle.com/da
 berlisensi CC0. Tanggal pesanan yang kosong dipulihkan dari `Waktu Dibuat`;
 36 tanggal yang tetap tidak valid dikeluarkan. Data bersih memiliki 18.832
 pesanan dan total pembayaran Rp 959.708.012. Dataset tidak memiliki kolom laba,
-sehingga dashboard tidak menampilkan metrik laba atau margin.
-Data sumber mencakup 332 pesanan pada Juli 2025; bulan hanya ditandai kosong
-jika memang tidak memiliki pesanan pada rentang yang ditampilkan.
+sehingga dashboard tidak menampilkan metrik laba atau margin. Bulan tanpa
+pesanan di rentang yang ditampilkan tetap ditampilkan sebagai celah pada grafik.
 
 Untuk menyiapkan workbook dari sumber:
 
