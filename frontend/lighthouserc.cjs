@@ -9,7 +9,7 @@ module.exports = {
       startServerReadyTimeout: 10000,
       settings: {
         preset: "desktop",
-        chromeFlags: ["--no-sandbox", "--headless"],
+        chromeFlags: "--no-sandbox",
       },
     },
     assert: {
