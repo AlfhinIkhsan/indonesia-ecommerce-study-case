@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pandas as pd
-import pytest
 
 from src.cleaning import QualityReport, clean_sales_data
 
@@ -107,3 +106,37 @@ class TestCleanSalesData:
         clean, report = clean_sales_data(raw)
         assert len(clean) == 0
         assert report.initial_rows == 0
+
+    def test_whitespace_duplicate_ids_excluded(self):
+        raw = _make_raw_frame(
+            **{"ID Pesanan": ["ORD-001", " ORD-001 ", "ORD-003"]},
+        )
+        clean, report = clean_sales_data(raw)
+        assert len(clean) == 2
+        assert report.duplicate_ids == 1
+        assert "Duplikat ID pesanan" in report.excluded_reasons
+
+    def test_multiple_empty_ids_not_counted_as_duplicates(self):
+        raw = _make_raw_frame(
+            **{"ID Pesanan": ["", None, "ORD-003"]},
+        )
+        clean, report = clean_sales_data(raw)
+        assert len(clean) == 1
+        assert report.duplicate_ids == 0
+        assert report.excluded_reasons.get("ID pesanan kosong") == 2
+        assert "Duplikat ID pesanan" not in report.excluded_reasons
+
+    def test_province_abbreviations_preserved(self):
+        raw = _make_raw_frame(
+            Provinsi=[
+                "NANGGROE ACEH DARUSSALAM (NAD)",
+                "NUSA TENGGARA BARAT (NTB)",
+                "NUSA TENGGARA TIMUR (NTT)",
+            ]
+        )
+        clean, _ = clean_sales_data(raw)
+        assert clean["Provinsi"].tolist() == [
+            "Nanggroe Aceh Darussalam (NAD)",
+            "Nusa Tenggara Barat (NTB)",
+            "Nusa Tenggara Timur (NTT)",
+        ]

@@ -5,7 +5,13 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from src.analysis import calculate_kpis, category_counts, filter_data
+from src.analysis import (
+    calculate_kpis,
+    category_counts,
+    filter_data,
+    format_idr,
+    generate_insights,
+)
 
 
 def _make_clean_frame() -> pd.DataFrame:
@@ -131,11 +137,48 @@ class TestFilterData:
         """Ensure partial category names do not cause false matches."""
         frame = _make_clean_frame()
         result = filter_data(frame, None, None, categories=["Elektro"])
-        # "Elektro" should NOT match "Elektronik" because re.escape is used
-        # Actually, "Elektro" IS a substring of "Elektronik", and str.contains
-        # will match it. This is expected behavior — str.contains uses substring.
-        # If exact matching is required, the implementation should be changed.
-        assert len(result) == 2  # substring match is correct behavior
+        assert len(result) == 0
+
+    def test_category_filter_exact_token_match(self):
+        """Ensure 'Mangkok' does not match 'Mangkok Sambal / Saus'."""
+        frame = pd.DataFrame(
+            {
+                "ID Pesanan": ["ORD-1", "ORD-2", "ORD-3"],
+                "Tanggal Pesanan": pd.to_datetime(["2025-01-01", "2025-01-02", "2025-01-03"]),
+                "Provinsi": ["DKI Jakarta", "DKI Jakarta", "DKI Jakarta"],
+                "Kategori Produk": [
+                    "Mangkok",
+                    "Mangkok Sambal / Saus",
+                    "Piring, Mangkok",
+                ],
+                "Status Pesanan": ["Selesai", "Selesai", "Selesai"],
+                "Metode Pembayaran": ["COD", "COD", "COD"],
+                "Jumlah Item": [1, 1, 1],
+                "Jumlah Retur": [0, 0, 0],
+                "Total Pembayaran (IDR)": [10_000, 20_000, 30_000],
+            }
+        )
+        result = filter_data(frame, None, None, categories=["Mangkok"])
+        assert set(result["ID Pesanan"]) == {"ORD-1", "ORD-3"}
+
+    def test_category_counts_ignores_empty_tokens(self):
+        frame = pd.DataFrame(
+            {
+                "ID Pesanan": ["ORD-1", "ORD-2"],
+                "Kategori Produk": ["", "Elektronik, "],
+            }
+        )
+        counts = category_counts(frame)
+        assert list(counts.index) == ["Elektronik"]
+        assert counts["Elektronik"] == 1
+
+    def test_generate_insights_and_format_idr(self):
+        assert format_idr(150000) == "Rp 150.000"
+        frame = _make_clean_frame()
+        text = generate_insights(frame)
+        assert "Jawa Timur" in text
+        assert "COD" in text
+        assert "Tidak terdapat pesanan" in generate_insights(frame.head(0))
 
     def test_payment_method_filter(self):
         frame = _make_clean_frame()

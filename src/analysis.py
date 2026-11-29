@@ -12,12 +12,15 @@ def category_counts(frame: pd.DataFrame) -> pd.Series:
     """Count unique orders per product category.
 
     Handles comma-separated multi-category values by splitting, stripping,
-    and counting each category independently.
+    and counting each non-empty category independently.
     """
     categories = frame[["ID Pesanan", "Kategori Produk"]].copy()
-    categories["Kategori Produk"] = categories["Kategori Produk"].str.split(",")
+    categories["Kategori Produk"] = (
+        categories["Kategori Produk"].fillna("").astype(str).str.split(",")
+    )
     categories = categories.explode("Kategori Produk")
     categories["Kategori Produk"] = categories["Kategori Produk"].str.strip()
+    categories = categories.loc[categories["Kategori Produk"].ne("")]
     return (
         categories.groupby("Kategori Produk")["ID Pesanan"]
         .nunique()
@@ -48,6 +51,50 @@ def calculate_kpis(frame: pd.DataFrame) -> dict[str, float | int]:
     }
 
 
+def format_idr(value: float) -> str:
+    """Format a numeric amount as Indonesian Rupiah."""
+    return f"Rp {value:,.0f}".replace(",", ".")
+
+
+def generate_insights(frame: pd.DataFrame) -> str:
+    """Generate a short descriptive-insight paragraph for *frame*."""
+    if frame.empty:
+        return "Tidak terdapat pesanan pada kriteria yang dipilih."
+
+    province_sums = frame.groupby("Provinsi")["Total Pembayaran (IDR)"].sum()
+    top_province = str(province_sums.idxmax())
+    province_value = float(province_sums.max())
+
+    cat_counts = category_counts(frame)
+    if cat_counts.empty:
+        cat_sentence = "Kategori produk belum terisi pada data terpilih."
+    else:
+        top_category = str(cat_counts.idxmax())
+        category_orders = int(cat_counts.max())
+        cat_sentence = (
+            f"Kategori yang paling sering tercantum pada pesanan adalah **{top_category}** "
+            f"({category_orders:,} pesanan; satu pesanan dapat memuat lebih dari satu kategori)."
+        )
+
+    top_method = str(frame.groupby("Metode Pembayaran")["ID Pesanan"].nunique().idxmax())
+    kpis = calculate_kpis(frame)
+
+    return (
+        f"Provinsi dengan total pembayaran terbesar adalah **{top_province}** "
+        f"(**{format_idr(province_value)}**). {cat_sentence} Metode pembayaran "
+        f"yang paling banyak digunakan adalah **{top_method}**. Rasio pesanan "
+        f"berstatus dibatalkan pada data terpilih adalah **{kpis['cancellation_rate']:.2%}**. "
+        "Temuan ini bersifat deskriptif dan dataset bersifat sintetis untuk latihan."
+    )
+
+
+def _normalize_date_bound(value: datetime | str) -> pd.Timestamp:
+    ts = pd.Timestamp(value)
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert(None)
+    return ts.normalize()
+
+
 def filter_data(
     frame: pd.DataFrame,
     start_date: datetime | str | None,
@@ -58,26 +105,28 @@ def filter_data(
 ) -> pd.DataFrame:
     """Filter order data by date range, provinces, categories, and payment methods.
 
-    Categories use substring matching via regex so that rows with
-    comma-separated multi-category values (e.g. ``"Elektronik, Pakaian"``)
-    are matched when any individual category is selected.
+    Categories match whole comma-separated tokens so partial names (e.g.
+    ``"Mangkok"`` vs ``"Mangkok Sambal / Saus"``) do not cause false positives.
     """
     filtered = frame.copy()
     if start_date:
         filtered = filtered.loc[
-            filtered["Tanggal Pesanan"] >= pd.Timestamp(start_date).normalize()
+            filtered["Tanggal Pesanan"] >= _normalize_date_bound(start_date)
         ]
     if end_date:
         filtered = filtered.loc[
-            filtered["Tanggal Pesanan"] <= pd.Timestamp(end_date).normalize()
+            filtered["Tanggal Pesanan"] <= _normalize_date_bound(end_date)
         ]
     if provinces:
         filtered = filtered.loc[filtered["Provinsi"].isin(provinces)]
     if categories:
-        pattern = "|".join(re.escape(cat) for cat in categories)
-        filtered = filtered.loc[
-            filtered["Kategori Produk"].str.contains(pattern, case=False, na=False)
-        ]
+        clean_cats = [cat.strip() for cat in categories if cat and cat.strip()]
+        if clean_cats:
+            joined = "|".join(re.escape(cat) for cat in clean_cats)
+            pattern = rf"(?:^|,)\s*(?:{joined})\s*(?:,|$)"
+            filtered = filtered.loc[
+                filtered["Kategori Produk"].str.contains(pattern, case=False, na=False, regex=True)
+            ]
     if payment_methods:
         filtered = filtered.loc[filtered["Metode Pembayaran"].isin(payment_methods)]
     return filtered

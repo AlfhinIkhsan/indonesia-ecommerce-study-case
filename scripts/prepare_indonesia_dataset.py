@@ -104,6 +104,12 @@ def main() -> None:
     dates = pd.to_datetime(
         orders["Tanggal Pesanan"], format="mixed", dayfirst=True, errors="coerce"
     )
+    min_dt, max_dt = dates.min(), dates.max()
+    date_range = (
+        f"{min_dt:%Y-%m-%d} sampai {max_dt:%Y-%m-%d}"
+        if pd.notna(min_dt) and pd.notna(max_dt)
+        else "Tidak tersedia"
+    )
     notes = pd.DataFrame(
         [
             ("Dataset", "Indonesia E-Commerce Sales"),
@@ -111,16 +117,22 @@ def main() -> None:
             ("Pemilik dataset", "ZkyFauzi"),
             ("Lisensi", "CC0: Public Domain (sebagaimana dicantumkan Kaggle)"),
             ("Jumlah baris sumber", len(orders)),
-            ("Periode tanggal valid", f"{dates.min():%Y-%m-%d} sampai {dates.max():%Y-%m-%d}"),
+            ("Periode tanggal valid", date_range),
             ("Mata uang", "Rupiah (IDR)"),
-            ("Karakter data", "Data sintetis untuk latihan preprocessing, bukan transaksi bisnis nyata."),
+            (
+                "Karakter data",
+                "Data sintetis untuk latihan preprocessing, bukan transaksi bisnis nyata.",
+            ),
             (
                 "Pembersihan pada aplikasi",
                 "Tanggal invalid dikeluarkan; variasi label pembayaran dan status dinormalisasi.",
             ),
             (
                 "Keterbatasan",
-                "Data tidak menyediakan harga modal atau laba. Nilai pembayaran bukan metrik profit.",
+                (
+                    "Data tidak menyediakan harga modal atau laba. "
+                    "Nilai pembayaran bukan metrik profit."
+                ),
             ),
         ],
         columns=["Informasi", "Keterangan"],

@@ -1,7 +1,8 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import pandas as pd
-
 
 NUMERIC_COLUMNS = [
     "Jumlah Item",
@@ -38,13 +39,14 @@ def clean_sales_data(frame: pd.DataFrame) -> tuple[pd.DataFrame, QualityReport]:
     for column in NUMERIC_COLUMNS:
         working[column] = pd.to_numeric(working[column], errors="coerce")
 
-    duplicate_mask = working.duplicated("ID Pesanan", keep="first")
-    duplicate_ids = int(
-        working.loc[working["ID Pesanan"].notna(), "ID Pesanan"].duplicated(keep="first").sum()
-    )
+    raw_order_id = working["ID Pesanan"]
+    clean_order_id = raw_order_id.where(raw_order_id.notna(), "").astype(str).str.strip()
+    missing_order = clean_order_id.eq("")
+
+    duplicate_mask = (~missing_order) & clean_order_id.duplicated(keep="first")
+    duplicate_ids = int(duplicate_mask.sum())
 
     reasons = pd.Series("", index=working.index, dtype="object")
-    missing_order = working["ID Pesanan"].isna() | working["ID Pesanan"].astype(str).str.strip().eq("")
     reasons.loc[missing_order] = "ID pesanan kosong"
 
     invalid_date = working["Tanggal Pesanan"].isna()
@@ -56,7 +58,7 @@ def clean_sales_data(frame: pd.DataFrame) -> tuple[pd.DataFrame, QualityReport]:
     negative_values = working[NUMERIC_COLUMNS].lt(0).any(axis=1)
     reasons = reasons.mask(negative_values & reasons.eq(""), "Nilai numerik negatif")
 
-    reasons = reasons.mask(duplicate_mask, "Duplikat ID pesanan")
+    reasons = reasons.mask(duplicate_mask & reasons.eq(""), "Duplikat ID pesanan")
 
     text_columns = [
         "Provinsi",
@@ -71,13 +73,22 @@ def clean_sales_data(frame: pd.DataFrame) -> tuple[pd.DataFrame, QualityReport]:
 
     working["Provinsi"] = working["Provinsi"].str.title()
     working["Provinsi"] = working["Provinsi"].replace(
-        {"Dki Jakarta": "DKI Jakarta", "Di Yogyakarta": "DI Yogyakarta"}
+        {
+            "Dki Jakarta": "DKI Jakarta",
+            "Di Yogyakarta": "DI Yogyakarta",
+            "Nanggroe Aceh Darussalam (Nad)": "Nanggroe Aceh Darussalam (NAD)",
+            "Nusa Tenggara Barat (Ntb)": "Nusa Tenggara Barat (NTB)",
+            "Nusa Tenggara Timur (Ntt)": "Nusa Tenggara Timur (NTT)",
+        }
     )
     working["Kota/Kabupaten"] = working["Kota/Kabupaten"].str.title()
     working["Metode Pembayaran"] = working["Metode Pembayaran"].replace("", "Tidak diketahui")
     payment_labels = working["Metode Pembayaran"].str.lower().str.replace(" ", "", regex=False)
-    working.loc[payment_labels.isin(["cod", "cod(bayarditempat)", "cashondelivery"]), "Metode Pembayaran"] = "COD"
-    working.loc[payment_labels.isin(["saldoshopeepay", "shopeepay"]), "Metode Pembayaran"] = "ShopeePay"
+    cod_labels = ["cod", "cod(bayarditempat)", "cashondelivery"]
+    working.loc[payment_labels.isin(cod_labels), "Metode Pembayaran"] = "COD"
+    working.loc[
+        payment_labels.isin(["saldoshopeepay", "shopeepay"]), "Metode Pembayaran"
+    ] = "ShopeePay"
     working.loc[payment_labels.isin(["onlinepayment"]), "Metode Pembayaran"] = "Pembayaran Online"
     working.loc[payment_labels.isin(["spaylater"]), "Metode Pembayaran"] = "SPayLater"
     working.loc[payment_labels.eq("seabankbayarinstan"), "Metode Pembayaran"] = "SeaBank"
@@ -89,10 +100,12 @@ def clean_sales_data(frame: pd.DataFrame) -> tuple[pd.DataFrame, QualityReport]:
     working.loc[status_labels.eq("batal"), "Status Pesanan"] = "Dibatalkan"
     working.loc[status_labels.eq("sedang dikirim"), "Status Pesanan"] = "Dalam Pengiriman"
     working.loc[status_labels.eq("telah dikirim"), "Status Pesanan"] = "Terkirim"
-    working.loc[status_labels.str.startswith("pesanan diterima"), "Status Pesanan"] = "Dalam Masa Retur"
+    working.loc[
+        status_labels.str.startswith("pesanan diterima"), "Status Pesanan"
+    ] = "Dalam Masa Retur"
 
-    working["ID Pesanan"] = working["ID Pesanan"].astype(str).str.strip()
-    working["Bulan Mulai"] = working["Tanggal Pesanan"].values.astype("datetime64[M]")
+    working["ID Pesanan"] = clean_order_id
+    working["Bulan Mulai"] = working["Tanggal Pesanan"].dt.to_period("M").dt.to_timestamp()
     working["Bulan"] = working["Tanggal Pesanan"].dt.strftime("%Y-%m")
 
     valid_mask = reasons.eq("")

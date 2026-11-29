@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 from src.analysis import category_counts
 
 PLOT_TEMPLATE = "plotly_dark"
-COLORWAY = ["#43D6CA", "#F28B65", "#A78BFA", "#4FA3D1", "#E4C46A"]
+COLORWAY = ["#43D6CA", "#F28B65", "#A78BFA", "#4FA3D1", "#E4C46A", "#94A3B8"]
 PANEL_COLOR = "#171A21"
 
 

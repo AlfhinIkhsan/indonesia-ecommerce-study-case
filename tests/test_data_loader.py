@@ -34,7 +34,9 @@ class TestLoadWorkbook:
             load_workbook(Path("/nonexistent/path/file.xlsx"))
 
     def test_loads_default_dataset(self):
-        data_path = Path(__file__).resolve().parents[1] / "data" / "Indonesia_ECommerce_Study_Case.xlsx"
+        data_path = (
+            Path(__file__).resolve().parents[1] / "data" / "Indonesia_ECommerce_Study_Case.xlsx"
+        )
         if not data_path.exists():
             pytest.skip("Default dataset not available")
         try:
@@ -45,3 +47,14 @@ class TestLoadWorkbook:
         assert len(frame) > 0
         for col in REQUIRED_COLUMNS:
             assert col in frame.columns, f"Missing column: {col}"
+
+    def test_releases_file_handle_after_load(self, tmp_path: Path):
+        target = tmp_path / "sample.xlsx"
+        cols = {col: [1] for col in REQUIRED_COLUMNS}
+        with pd.ExcelWriter(target, engine="openpyxl") as writer:
+            pd.DataFrame(cols).to_excel(writer, sheet_name="Pesanan", index=False)
+
+        frame = load_workbook(target)
+        assert len(frame) == 1
+        target.unlink()
+        assert not target.exists()

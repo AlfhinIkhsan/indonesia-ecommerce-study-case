@@ -33,9 +33,29 @@ python scripts/prepare_indonesia_dataset.py
 
 ## Jalankan lokal
 
+### 1. Dashboard Gradio (default / Hugging Face Spaces)
+
 ```bash
 python -m pip install -r requirements.txt
 python app.py
+```
+
+### 2. Backend FastAPI + Frontend React (opsional)
+
+```bash
+python -m pip install -e ".[api]"
+cd frontend && npm install && npm run build && cd ..
+uvicorn api.main:app --reload
+```
+
+Untuk pengembangan frontend terpisah, jalankan `npm run dev` di folder `frontend/` (proxy `/api` ke `http://127.0.0.1:8000`).
+
+### Pengujian dan lint
+
+```bash
+python -m pip install -e ".[api,dev]"
+ruff check src/ tests/ app.py scripts/ api/
+pytest tests/ -v
 ```
 
 ## Fitur

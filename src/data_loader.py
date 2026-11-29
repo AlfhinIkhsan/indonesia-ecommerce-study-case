@@ -1,8 +1,7 @@
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
 
 import pandas as pd
-
 
 REQUIRED_COLUMNS = [
     "ID Pesanan",
@@ -35,19 +34,22 @@ def load_workbook(file_path: str | Path, sheet_name: str = "Pesanan") -> pd.Data
         raise FileNotFoundError(f"Workbook tidak ditemukan: {path}")
 
     try:
-        workbook = pd.ExcelFile(path)
+        with pd.ExcelFile(path) as workbook:
+            if sheet_name not in workbook.sheet_names:
+                available = ", ".join(workbook.sheet_names)
+                raise ValueError(
+                    f"Sheet '{sheet_name}' tidak ditemukan. Sheet tersedia: {available}."
+                )
+            try:
+                frame = workbook.parse(sheet_name)
+            except Exception as exc:
+                raise ValueError(f"Sheet '{sheet_name}' tidak dapat dibaca.") from exc
+    except ValueError:
+        raise
     except Exception as exc:
-        raise ValueError("File Excel tidak dapat dibaca. Pastikan file berformat .xlsx yang valid.") from exc
-
-    if sheet_name not in workbook.sheet_names:
         raise ValueError(
-            f"Sheet '{sheet_name}' tidak ditemukan. Sheet tersedia: {', '.join(workbook.sheet_names)}."
-        )
-
-    try:
-        frame = pd.read_excel(path, sheet_name=sheet_name)
-    except Exception as exc:
-        raise ValueError(f"Sheet '{sheet_name}' tidak dapat dibaca.") from exc
+            "File Excel tidak dapat dibaca. Pastikan file berformat .xlsx yang valid."
+        ) from exc
 
     frame.columns = normalize_columns(frame.columns)
     missing = [column for column in REQUIRED_COLUMNS if column not in frame.columns]
