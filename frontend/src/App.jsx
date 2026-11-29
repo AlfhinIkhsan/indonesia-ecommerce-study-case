@@ -55,160 +55,6 @@ function buildFilterQuery(filters) {
   return params.toString();
 }
 
-function filterStaticOrders(rows, filters) {
-  return rows.filter((row) => {
-    const date = row["Tanggal Pesanan"];
-    if (filters.startDate && date < filters.startDate) return false;
-    if (filters.endDate && date > filters.endDate) return false;
-    if (filters.provinces.length && !filters.provinces.includes(row.Provinsi)) return false;
-    if (
-      filters.paymentMethods.length &&
-      !filters.paymentMethods.includes(row["Metode Pembayaran"])
-    ) return false;
-    if (filters.categories.length) {
-      const categories = String(row["Kategori Produk"] || "")
-        .split(",")
-        .map((item) => item.trim());
-      if (!filters.categories.some((category) => categories.includes(category))) return false;
-    }
-    return true;
-  });
-}
-
-function buildStaticDashboard(rows, quality) {
-  if (!rows.length) {
-    return {
-      kpis: {
-        payment_total: 0,
-        total_orders: 0,
-        completed_orders: 0,
-        average_payment: 0,
-        units_ordered: 0,
-        returned_units: 0,
-        cancellation_rate: 0,
-      },
-      monthly_trend: [],
-      top_provinces: [],
-      top_categories: [],
-      payment_methods: [],
-      order_statuses: [],
-      insights: "Tidak terdapat pesanan pada kriteria yang dipilih.",
-      preview: [],
-      filtered_count: 0,
-      quality,
-    };
-  }
-
-  const totalOrders = new Set(rows.map((row) => row["ID Pesanan"])).size;
-  const paymentTotal = rows.reduce(
-    (sum, row) => sum + (Number(row["Total Pembayaran (IDR)"]) || 0),
-    0,
-  );
-  const paidOrders = new Set(
-    rows.filter((row) => Number(row["Total Pembayaran (IDR)"]) > 0).map((row) => row["ID Pesanan"]),
-  ).size;
-  const completedOrders = new Set(
-    rows.filter((row) => row["Status Pesanan"] === "Selesai").map((row) => row["ID Pesanan"]),
-  ).size;
-  const cancelledOrders = new Set(
-    rows.filter((row) => row["Status Pesanan"] === "Dibatalkan").map((row) => row["ID Pesanan"]),
-  ).size;
-
-  const sumBy = (field) => {
-    const result = {};
-    rows.forEach((row) => {
-      const key = row[field];
-      if (key) result[key] = (result[key] || 0) + (Number(row["Total Pembayaran (IDR)"]) || 0);
-    });
-    return Object.entries(result).sort((a, b) => b[1] - a[1]);
-  };
-
-  const monthly = {};
-  rows.forEach((row) => {
-    const bulan = String(row["Tanggal Pesanan"] || "").slice(0, 7);
-    if (!bulan) return;
-    if (!monthly[bulan]) monthly[bulan] = { pembayaran: 0, pesanan: new Set() };
-    monthly[bulan].pembayaran += Number(row["Total Pembayaran (IDR)"]) || 0;
-    monthly[bulan].pesanan.add(row["ID Pesanan"]);
-  });
-
-  const categoryOrders = {};
-  rows.forEach((row) => {
-    String(row["Kategori Produk"] || "")
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean)
-      .forEach((category) => {
-        if (!categoryOrders[category]) categoryOrders[category] = new Set();
-        categoryOrders[category].add(row["ID Pesanan"]);
-      });
-  });
-
-  const statusOrders = {};
-  rows.forEach((row) => {
-    const status = row["Status Pesanan"];
-    if (!statusOrders[status]) statusOrders[status] = new Set();
-    statusOrders[status].add(row["ID Pesanan"]);
-  });
-
-  const topCategories = Object.entries(categoryOrders)
-    .map(([kategori, ids]) => ({ kategori, pesanan: ids.size }))
-    .sort((a, b) => b.pesanan - a.pesanan)
-    .slice(0, 10);
-  const topProvinces = sumBy("Provinsi")
-    .slice(0, 10)
-    .map(([provinsi, total]) => ({ provinsi, total }));
-
-  let paymentMethods = sumBy("Metode Pembayaran").map(([metode, total]) => ({ metode, total }));
-  if (paymentMethods.length > 6) {
-    const others = paymentMethods.slice(5).reduce((sum, item) => sum + item.total, 0);
-    paymentMethods = [...paymentMethods.slice(0, 5), { metode: "Lainnya", total: others }];
-  }
-
-  const preview = [...rows]
-    .sort((a, b) => String(b["Tanggal Pesanan"]).localeCompare(String(a["Tanggal Pesanan"])))
-    .slice(0, 200);
-
-  const topProvince = topProvinces[0]?.provinsi || "-";
-  const topCategory = topCategories[0]?.kategori || "-";
-  const topMethod = [...sumBy("Metode Pembayaran")][0]?.[0] || "-";
-
-  return {
-    kpis: {
-      payment_total: paymentTotal,
-      total_orders: totalOrders,
-      completed_orders: completedOrders,
-      average_payment: paidOrders ? paymentTotal / paidOrders : 0,
-      units_ordered: rows.reduce((sum, row) => sum + (Number(row["Jumlah Item"]) || 0), 0),
-      returned_units: rows.reduce((sum, row) => sum + (Number(row["Jumlah Retur"]) || 0), 0),
-      cancellation_rate: totalOrders ? cancelledOrders / totalOrders : 0,
-    },
-    monthly_trend: Object.entries(monthly)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([bulan, value]) => ({
-        bulan,
-        pembayaran: value.pembayaran,
-        pesanan: value.pesanan.size,
-      })),
-    top_provinces: topProvinces,
-    top_categories: topCategories,
-    payment_methods: paymentMethods,
-    order_statuses: Object.entries(statusOrders)
-      .map(([status, ids]) => ({ status, pesanan: ids.size }))
-      .sort((a, b) => b.pesanan - a.pesanan),
-    insights:
-      `Provinsi dengan total pembayaran terbesar adalah **${topProvince}**. ` +
-      `Kategori yang paling sering tercantum adalah **${topCategory}**. ` +
-      `Metode pembayaran yang paling banyak digunakan adalah **${topMethod}**. ` +
-      `Rasio pesanan berstatus dibatalkan adalah **${formatPct(
-        totalOrders ? cancelledOrders / totalOrders : 0,
-      )}**.`,
-    preview,
-    filtered_count: rows.length,
-    quality,
-  };
-}
-
 function BoldMarkdown({ text }) {
   const parts = String(text || "").split(/(\*\*[^*]+\*\*)/g);
   return (
@@ -336,7 +182,6 @@ function ChartCard({ title, empty, children }) {
 export default function App() {
   const [meta, setMeta] = useState(null);
   const activeRequestRef = useRef(null);
-  const [orders, setOrders] = useState(null);
   const [filters, setFilters] = useState({
     startDate: "",
     endDate: "",
@@ -350,33 +195,38 @@ export default function App() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const loadDashboard = useCallback((activeFilters) => {
+  const loadDashboard = useCallback(async (activeFilters) => {
+    activeRequestRef.current?.abort();
+    const controller = new AbortController();
+    activeRequestRef.current = controller;
     setLoading(true);
     setError("");
-    if (!orders) {
-      setLoading(false);
-      setError("Data pesanan masih dimuat.");
-      return;
+    try {
+      const qs = buildFilterQuery(activeFilters);
+      const res = await fetch(apiUrl(`/api/dashboard${qs ? `?${qs}` : ""}`), {
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.detail || `Gagal memuat data (${res.status})`);
+      }
+      if (!controller.signal.aborted) setData(await res.json());
+    } catch (err) {
+      if (err.name !== "AbortError") {
+        setError(err.message || "Terjadi kesalahan saat memuat dashboard.");
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
     }
-    const filtered = filterStaticOrders(orders, activeFilters);
-    setData(buildStaticDashboard(filtered, meta?.quality));
-    setLoading(false);
-  }, [orders, meta]);
+  }, []);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [metaRes, ordersRes] = await Promise.all([
-          fetch(apiUrl("/meta.json")),
-          fetch(apiUrl("/orders.json")),
-        ]);
-        if (!metaRes.ok) throw new Error("Metadata statik tidak tersedia.");
-        if (!ordersRes.ok) throw new Error("Dataset statik tidak tersedia.");
-        const [metaJson, orderRows] = await Promise.all([
-          metaRes.json(),
-          ordersRes.json(),
-        ]);
+        const res = await fetch(apiUrl("/api/metadata"));
+        if (!res.ok) throw new Error("Metadata API tidak tersedia.");
+        const metaJson = await res.json();
         if (!active) return;
         const initial = {
           startDate: metaJson.min_date || "",
@@ -386,10 +236,8 @@ export default function App() {
           paymentMethods: [],
         };
         setMeta(metaJson);
-        setOrders(orderRows);
         setFilters(initial);
-        setData(buildStaticDashboard(filterStaticOrders(orderRows, initial), metaJson.quality));
-        setLoading(false);
+        await loadDashboard(initial);
       } catch (err) {
         if (active) {
           setError(err.message || "Gagal memuat metadata.");
@@ -427,27 +275,7 @@ export default function App() {
       ]
     : [];
 
-  const exportHref = useMemo(() => {
-    if (!data?.preview?.length) return "";
-    const columns = [
-      "ID Pesanan",
-      "Tanggal Pesanan",
-      "Provinsi",
-      "Kota/Kabupaten",
-      "Kategori Produk",
-      "Status Pesanan",
-      "Metode Pembayaran",
-      "Jumlah Item",
-      "Jumlah Retur",
-      "Total Pembayaran (IDR)",
-    ];
-    const escapeCsv = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
-    const lines = [
-      columns.map(escapeCsv).join(","),
-      ...data.preview.map((row) => columns.map((column) => escapeCsv(row[column])).join(",")),
-    ];
-    return `data:text/csv;charset=utf-8,${encodeURIComponent(lines.join("\n"))}`;
-  }, [data]);
+  const exportHref = apiUrl(`/api/export?${buildFilterQuery(filters)}`);
   const applyFilters = () => {
     if (filters.startDate && filters.endDate && filters.startDate > filters.endDate) {
       setError("Tanggal mulai tidak boleh lebih besar dari tanggal akhir.");
@@ -485,11 +313,11 @@ export default function App() {
           · CC0 · Rupiah · data sintetis untuk pembelajaran, bukan transaksi bisnis nyata.
         </p>
         <a
-          href={apiUrl("/orders.json")}
+          href={apiUrl("/api/download-source")}
           className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800"
         >
           <Download className="h-3.5 w-3.5" />
-          Unduh dataset JSON
+          Unduh dataset Excel
         </a>
       </div>
 
@@ -822,11 +650,10 @@ export default function App() {
                   <div className="flex justify-end">
                     <a
                       href={exportHref}
-                      download="hasil_filter_ecommerce.csv"
                       className="inline-flex items-center gap-2 rounded-lg bg-teal-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-teal-400"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      Unduh 200 pesanan sebagai CSV
+                      Unduh hasil filter sebagai Excel (.xlsx)
                     </a>
                   </div>
                 )}
