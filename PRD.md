@@ -44,8 +44,12 @@ pembayaran dari dataset latihan e-commerce Indonesia.
 
 ## Target Deployment
 
-- **Vercel (React Frontend)** + **Render.com (FastAPI Backend)** — Arsitektur full-stack modern 100% gratis.
-- **Lokal (`python app.py` / `uvicorn api.main:app`)** — Dashboard Gradio & server API untuk pengembangan lokal.
+- **Vercel Hobby (React Frontend)** + **Vercel Hobby (FastAPI API project terpisah)**.
+  Paket Hobby digunakan untuk keperluan non-komersial dan perlu dikonfigurasi
+  sesuai batas platform.
+- Target ini mengikuti PRD “Perbaikan Dashboard E-Commerce dan API di Vercel
+  Hobby”; deployment Hugging Face/Gradio tidak termasuk cakupan rilis dashboard.
+- **Lokal (`uvicorn api.main:app`)** — server API untuk pengembangan dashboard.
 
 ## Persyaratan Non-Fungsional
 

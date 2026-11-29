@@ -178,6 +178,7 @@ class TestFilterData:
         text = generate_insights(frame)
         assert "Jawa Timur" in text
         assert "COD" in text
+        assert "25,00%" in text
         assert "Tidak terdapat pesanan" in generate_insights(frame.head(0))
 
     def test_payment_method_filter(self):

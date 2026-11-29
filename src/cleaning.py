@@ -30,6 +30,11 @@ def clean_sales_data(frame: pd.DataFrame) -> tuple[pd.DataFrame, QualityReport]:
     working = frame.copy()
 
     missing_values = int(working.isna().sum().sum())
+    if "Waktu Dibuat" in working.columns:
+        missing_dates = working["Tanggal Pesanan"].isna()
+        working.loc[missing_dates, "Tanggal Pesanan"] = (
+            working.loc[missing_dates, "Waktu Dibuat"].astype(str).str[:10]
+        )
     working["Tanggal Pesanan"] = pd.to_datetime(
         working["Tanggal Pesanan"],
         format="mixed",

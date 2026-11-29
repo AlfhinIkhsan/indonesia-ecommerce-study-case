@@ -122,3 +122,63 @@ class TestFastAPI:
         export = client.get("/api/export", params={"categories": ["Mangkok"]})
         assert export.status_code == 200
         assert "spreadsheetml" in export.headers["content-type"]
+
+    def test_restored_dataset_metrics_and_payment_method_insight(self):
+        import api.main
+
+        if api.main._data is None:
+            pytest.skip("Default dataset not loaded")
+
+        assert api.main._data.quality.valid_rows == 18_832
+        assert api.main._data.quality.invalid_rows == 36
+        assert api.main._data.clean["Total Pembayaran (IDR)"].sum() == 959_708_012
+
+        from fastapi.testclient import TestClient
+
+        client = TestClient(api.main.app)
+        jakarta = client.get("/api/dashboard", params={"provinces": "DKI Jakarta"})
+        payload = jakarta.json()
+        assert payload["kpis"]["total_orders"] == 2_666
+        assert payload["kpis"]["payment_total"] == 126_597_958
+        assert "**COD**" in payload["insights"]
+
+    def test_monthly_trend_inserts_null_for_months_without_orders(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        import api.main
+        from src.cleaning import QualityReport
+
+        frame = _sample_clean_frame().drop(index=1).copy()
+        frame["Bulan"] = frame["Tanggal Pesanan"].dt.strftime("%Y-%m")
+        frame["Bulan Mulai"] = frame["Tanggal Pesanan"].dt.to_period("M").dt.to_timestamp()
+        report = QualityReport(2, 2, 0, 0, 0, {})
+        monkeypatch.setattr(
+            api.main,
+            "_data",
+            api.main.AppData(clean=frame, quality=report, source_name="test.xlsx"),
+        )
+
+        response = TestClient(api.main.app).get("/api/dashboard")
+        february = next(
+            month for month in response.json()["monthly_trend"] if month["bulan"] == "2025-02"
+        )
+
+        assert february == {"bulan": "2025-02", "pembayaran": None, "pesanan": None}
+
+    def test_filtered_excel_contains_every_matching_order(self):
+        from io import BytesIO
+
+        from fastapi.testclient import TestClient
+
+        import api.main
+
+        if api.main._data is None:
+            pytest.skip("Default dataset not loaded")
+
+        client = TestClient(api.main.app)
+        dashboard = client.get("/api/dashboard", params={"provinces": "DKI Jakarta"}).json()
+        response = client.get("/api/export", params={"provinces": "DKI Jakarta"})
+
+        exported = pd.read_excel(BytesIO(response.content), sheet_name="Pesanan")
+        assert response.status_code == 200
+        assert len(exported) == dashboard["filtered_count"] == 2_666

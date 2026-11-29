@@ -56,6 +56,21 @@ class TestCleanSalesData:
         assert report.invalid_rows >= 1
         assert "Tanggal pesanan tidak valid" in report.excluded_reasons
 
+    def test_missing_date_recovers_from_creation_time_but_invalid_date_does_not(self):
+        raw = _make_raw_frame()
+        raw.loc[0, "Tanggal Pesanan"] = None
+        raw.loc[1, "Tanggal Pesanan"] = "not-a-date"
+
+        clean, report = clean_sales_data(raw)
+
+        assert clean["ID Pesanan"].tolist() == ["ORD-001", "ORD-003"]
+        recovered_date = clean.loc[
+            clean["ID Pesanan"].eq("ORD-001"), "Tanggal Pesanan"
+        ].iloc[0]
+        assert recovered_date == pd.Timestamp("2025-01-01")
+        assert report.invalid_rows == 1
+        assert report.excluded_reasons == {"Tanggal pesanan tidak valid": 1}
+
     def test_duplicate_ids_excluded(self):
         raw = _make_raw_frame(
             **{"ID Pesanan": ["ORD-001", "ORD-001", "ORD-003"]},

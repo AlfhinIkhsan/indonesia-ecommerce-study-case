@@ -180,11 +180,18 @@ def get_dashboard(
         .reset_index()
         .sort_values("Bulan")
     )
+    all_months = pd.period_range(trend["Bulan"].min(), trend["Bulan"].max(), freq="M")
+    trend = (
+        trend.set_index("Bulan")
+        .reindex(all_months.astype(str))
+        .rename_axis("Bulan")
+        .reset_index()
+    )
     monthly_trend = [
         {
             "bulan": row["Bulan"],
-            "pembayaran": float(row["pembayaran"]),
-            "pesanan": int(row["pesanan"]),
+            "pembayaran": None if pd.isna(row["pembayaran"]) else float(row["pembayaran"]),
+            "pesanan": None if pd.isna(row["pesanan"]) else int(row["pesanan"]),
         }
         for _, row in trend.iterrows()
     ]

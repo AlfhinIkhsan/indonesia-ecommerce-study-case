@@ -42,7 +42,10 @@ function formatNum(value) {
 }
 
 function formatPct(value) {
-  return `${((Number(value) || 0) * 100).toFixed(2)}%`;
+  return `${((Number(value) || 0) * 100).toLocaleString("id-ID", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}%`;
 }
 
 function buildFilterQuery(filters) {
@@ -76,6 +79,7 @@ function MultiSelect({ label, options, selected, onChange }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
 
   useEffect(() => {
     const onOutside = (e) => {
@@ -86,6 +90,18 @@ function MultiSelect({ label, options, selected, onChange }) {
     document.addEventListener("mousedown", onOutside);
     return () => document.removeEventListener("mousedown", onOutside);
   }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
   const filteredOptions = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -113,7 +129,10 @@ function MultiSelect({ label, options, selected, onChange }) {
         {label}
       </label>
       <button
+        ref={triggerRef}
         type="button"
+        aria-label={`${label}: ${summary}`}
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-left text-sm text-zinc-100 hover:border-zinc-500"
       >
@@ -182,6 +201,7 @@ function ChartCard({ title, empty, children }) {
 export default function App() {
   const [meta, setMeta] = useState(null);
   const activeRequestRef = useRef(null);
+  const metadataRequestRef = useRef(null);
   const [filters, setFilters] = useState({
     startDate: "",
     endDate: "",
@@ -194,6 +214,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [appliedQuery, setAppliedQuery] = useState("");
 
   const loadDashboard = useCallback(async (activeFilters) => {
     activeRequestRef.current?.abort();
@@ -210,7 +231,11 @@ export default function App() {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || `Gagal memuat data (${res.status})`);
       }
-      if (!controller.signal.aborted) setData(await res.json());
+      const body = await res.json();
+      if (!controller.signal.aborted) {
+        setData(body);
+        setAppliedQuery(qs);
+      }
     } catch (err) {
       if (err.name !== "AbortError") {
         setError(err.message || "Terjadi kesalahan saat memuat dashboard.");
@@ -220,35 +245,42 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch(apiUrl("/api/metadata"));
-        if (!res.ok) throw new Error("Metadata API tidak tersedia.");
-        const metaJson = await res.json();
-        if (!active) return;
-        const initial = {
-          startDate: metaJson.min_date || "",
-          endDate: metaJson.max_date || "",
-          provinces: [],
-          categories: [],
-          paymentMethods: [],
-        };
-        setMeta(metaJson);
-        setFilters(initial);
-        await loadDashboard(initial);
-      } catch (err) {
-        if (active) {
-          setError(err.message || "Gagal memuat metadata.");
-          setLoading(false);
-        }
+  const loadInitialData = useCallback(async () => {
+    metadataRequestRef.current?.abort();
+    const controller = new AbortController();
+    metadataRequestRef.current = controller;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(apiUrl("/api/metadata"), { signal: controller.signal });
+      if (!res.ok) throw new Error("Metadata API tidak tersedia.");
+      const metaJson = await res.json();
+      if (controller.signal.aborted) return;
+      const initial = {
+        startDate: metaJson.min_date || "",
+        endDate: metaJson.max_date || "",
+        provinces: [],
+        categories: [],
+        paymentMethods: [],
+      };
+      setMeta(metaJson);
+      setFilters(initial);
+      await loadDashboard(initial);
+    } catch (err) {
+      if (err.name !== "AbortError") {
+        setError(err.message || "Gagal memuat metadata.");
+        setLoading(false);
       }
-    })();
-    return () => {
-      active = false;
-    };
+    }
   }, [loadDashboard]);
+
+  useEffect(() => {
+    loadInitialData();
+    return () => {
+      metadataRequestRef.current?.abort();
+      activeRequestRef.current?.abort();
+    };
+  }, [loadInitialData]);
 
   const handleReset = () => {
     if (!meta) return;
@@ -275,7 +307,7 @@ export default function App() {
       ]
     : [];
 
-  const exportHref = apiUrl(`/api/export?${buildFilterQuery(filters)}`);
+  const exportHref = apiUrl(`/api/export${appliedQuery ? `?${appliedQuery}` : ""}`);
   const applyFilters = () => {
     if (filters.startDate && filters.endDate && filters.startDate > filters.endDate) {
       setError("Tanggal mulai tidak boleh lebih besar dari tanggal akhir.");
@@ -324,6 +356,7 @@ export default function App() {
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60">
         <button
           type="button"
+          aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen((v) => !v)}
           className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-zinc-200"
         >
@@ -337,10 +370,14 @@ export default function App() {
           <div className="space-y-4 border-t border-zinc-800 p-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-zinc-400">
+                <label
+                  htmlFor="filter-start-date"
+                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-zinc-400"
+                >
                   Tanggal Mulai
                 </label>
                 <input
+                  id="filter-start-date"
                   type="date"
                   value={filters.startDate}
                   min={meta?.min_date}
@@ -350,10 +387,14 @@ export default function App() {
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-zinc-400">
+                <label
+                  htmlFor="filter-end-date"
+                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-zinc-400"
+                >
                   Tanggal Akhir
                 </label>
                 <input
+                  id="filter-end-date"
                   type="date"
                   value={filters.endDate}
                   min={meta?.min_date}
@@ -405,9 +446,19 @@ export default function App() {
       </section>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-800 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-red-800 bg-red-950/40 px-4 py-3 text-sm text-red-200"
+        >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
+          <button
+            type="button"
+            onClick={loadInitialData}
+            className="ml-auto shrink-0 rounded-md border border-red-700 px-3 py-1.5 font-semibold hover:bg-red-900/60"
+          >
+            Coba lagi
+          </button>
         </div>
       )}
 
@@ -419,7 +470,7 @@ export default function App() {
 
       {data && (
         <>
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <section className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {kpiCards.map((card) => (
               <div
                 key={card.label}
@@ -428,7 +479,7 @@ export default function App() {
                 <span className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   {card.label}
                 </span>
-                <strong className="mt-2 block break-words text-lg font-bold text-zinc-50 sm:text-xl">
+                <strong className="mt-2 block whitespace-nowrap text-base font-bold tabular-nums text-zinc-50">
                   {card.value}
                 </strong>
               </div>
@@ -484,6 +535,13 @@ export default function App() {
               </ComposedChart>
             </ResponsiveContainer>
           </ChartCard>
+          {data.monthly_trend.some(
+            (month) => month.bulan === "2025-07" && month.pembayaran === null,
+          ) && (
+            <p className="-mt-3 px-1 text-xs text-zinc-400">
+              Juli 2025: tidak ada data.
+            </p>
+          )}
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <ChartCard
@@ -593,6 +651,7 @@ export default function App() {
           <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60">
             <button
               type="button"
+              aria-expanded={detailsOpen}
               onClick={() => setDetailsOpen((v) => !v)}
               className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-zinc-200"
             >

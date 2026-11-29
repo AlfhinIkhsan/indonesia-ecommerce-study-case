@@ -78,12 +78,13 @@ def generate_insights(frame: pd.DataFrame) -> str:
 
     top_method = str(frame.groupby("Metode Pembayaran")["ID Pesanan"].nunique().idxmax())
     kpis = calculate_kpis(frame)
+    cancellation_rate = f"{kpis['cancellation_rate']:.2%}".replace(".", ",")
 
     return (
         f"Provinsi dengan total pembayaran terbesar adalah **{top_province}** "
         f"(**{format_idr(province_value)}**). {cat_sentence} Metode pembayaran "
         f"yang paling banyak digunakan adalah **{top_method}**. Rasio pesanan "
-        f"berstatus dibatalkan pada data terpilih adalah **{kpis['cancellation_rate']:.2%}**. "
+        f"berstatus dibatalkan pada data terpilih adalah **{cancellation_rate}**. "
         "Temuan ini bersifat deskriptif dan dataset bersifat sintetis untuk latihan."
     )
 
