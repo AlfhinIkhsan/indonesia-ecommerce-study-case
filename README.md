@@ -66,24 +66,15 @@ pytest tests/ -v
 - Tren pembayaran bulanan, retur, pembatalan, rincian provinsi, dan kategori
 - Unduhan dataset Excel serta workbook Excel berisi ringkasan KPI dan transaksi sesuai filter
 
-## Deployment Full-Stack 100% Gratis (Render + Vercel)
+## Deployment 100% Gratis (Hugging Face Static Space)
 
-Karena Hugging Face Compute Spaces memerlukan akun berbayar, arsitektur ini dirancang **100% GRATIS** menggunakan **Render.com** (Backend API) dan **Vercel** (Frontend Web).
+Karena Hugging Face menyediakan **Static Space secara gratis selamanya (tanpa kartu kredit & tanpa tagihan)**, aplikasi ini telah dikonfigurasi menjadi **Static App** (pemrosesan data berjalan langsung di browser pengguna menggunakan dataset pratingkat JSON).
 
-### Langkah 1: Deploy Backend FastAPI ke Render.com (FREE)
-1. Buka [dashboard.render.com](https://dashboard.render.com) -> Klik **New +** -> **Web Service**.
-2. Hubungkan repository GitHub ini: `AlfhinIkhsan/indonesia-ecommerce-study-case`.
-3. Konfigurasi:
-   - **Name:** `indonesia-ecommerce-api`
-   - **Environment:** `Python 3`
-   - **Build Command:** `pip install -e .[api]`
-   - **Start Command:** `uvicorn api.main:app --host 0.0.0.0 --port $PORT`
-   - **Instance Type:** `Free`
-4. Klik **Create Web Service**. Dapatkan URL backend Anda (misal `https://indonesia-ecommerce-api.onrender.com`).
-
-### Langkah 2: Deploy Frontend React ke Vercel (FREE)
-1. Buka [vercel.com/new](https://vercel.com/new) -> Impor repository `indonesia-ecommerce-study-case`.
-2. Vercel secara otomatis membaca `vercel.json` (`outputDirectory: frontend/dist`).
-3. Tambahkan **Environment Variable**:
-   - `VITE_API_BASE_URL` = `https://indonesia-ecommerce-api.onrender.com`
-4. Klik **Deploy**. Frontend React di Vercel siap digunakan secara publik dan terhubung ke backend Render.
+### Langkah Deploy ke Hugging Face Static Space:
+1. Buka [huggingface.co/new-space](https://huggingface.co/new-space).
+2. Isi nama Space (misal: `indonesia-ecommerce-study-case`).
+3. Pada **Select the Space SDK**, pilih **Static**.
+4. Pilih **CPU basic · Free**.
+5. Klik **Create Space**.
+6. Push seluruh repository ini ke Space tersebut.
+7. Selesai! Dashboard analitik akan langsung online secara publik dan gratis selamanya.
